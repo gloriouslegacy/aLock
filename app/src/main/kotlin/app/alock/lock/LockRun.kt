@@ -131,7 +131,8 @@ class LockRun(
         when {
             offMs != null -> steps.copy(offMs = offMs)
             completed == true -> steps.copy(fail = FailKind.STAYED_ON)
-            else -> steps.copy(fail = FailKind.CHECK_FAILED, reason = "gesture_cancelled")
+            completed == false -> steps.copy(fail = FailKind.CHECK_FAILED, reason = "gesture_cancelled")
+            else -> steps.copy(fail = FailKind.CHECK_FAILED, reason = "gesture_unknown")
         }
     }
 

@@ -8,4 +8,6 @@
     <color name="accent">#F2B705</color>
     <color name="on_accent">#1B1F24</color>
     <color name="danger">#B3261E</color>
+    <!-- 앱 아이콘 바탕. 어두운 테마에서도 같다 -->
+    <color name="icon_background">#F1F3F5</color>
 </resources>

@@ -9,8 +9,8 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
-import app.alock.AlockApp
 import app.alock.R
+import app.alock.log.HasRunLog
 import app.alock.log.Level
 import app.alock.log.exportLogs
 import app.alock.log.newRunId
@@ -22,12 +22,15 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** 다른 앱이 보낸 값일 수 있어 4자리 16진수가 아니면 새로 만든다. */
+internal fun runIdOrNew(value: String?): String = value?.takeIf(Regex("[0-9a-f]{4}")::matches) ?: newRunId()
+
 /** 준비·안내 화면. 다른 앱도 열 수 있으므로 [EXTRA_FAIL] 은 실패 종류 셋 중 하나일 때만 쓴다. */
 class SetupActivity : Activity() {
 
     private val scope = MainScope()
-    private val run = newRunId()
-    private val log get() = (application as AlockApp).log
+    private lateinit var run: String
+    private val log get() = (application as HasRunLog).log
     private var fail: FailKind? = null
     private var refreshing: Job? = null
 
@@ -35,12 +38,12 @@ class SetupActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.setup)
         findViewById<View>(R.id.export).setOnClickListener(::export)
-        fail = if (savedInstanceState == null) failOf(intent) else failOf(savedInstanceState.getString(EXTRA_FAIL))
+        read(savedInstanceState ?: extrasOf(intent))
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        fail = failOf(intent)
+        read(extrasOf(intent))
     }
 
     override fun onResume() {
@@ -60,6 +63,7 @@ class SetupActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(EXTRA_FAIL, fail?.name)
+        outState.putString(EXTRA_RUN, run)
     }
 
     override fun onDestroy() {
@@ -68,9 +72,13 @@ class SetupActivity : Activity() {
     }
 
     /** 최근 앱 목록에서 다시 열면 예전 인텐트가 그대로 오므로 쓰지 않는다. */
-    private fun failOf(intent: Intent): FailKind? =
-        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) null
-        else failOf(intent.getStringExtra(EXTRA_FAIL))
+    private fun extrasOf(intent: Intent): Bundle? =
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) null else intent.extras
+
+    private fun read(values: Bundle?) {
+        run = runIdOrNew(values?.getString(EXTRA_RUN))
+        fail = failOf(values?.getString(EXTRA_FAIL))
+    }
 
     private fun failOf(name: String?): FailKind? {
         val fail = FailKind.entries.find { it.name == name }
@@ -153,12 +161,14 @@ class SetupActivity : Activity() {
     companion object {
         /** 값은 [FailKind] 의 이름. */
         const val EXTRA_FAIL = "fail"
+        private const val EXTRA_RUN = "run"
 
-        /** 서비스에서도 열 수 있다. [fail] 이 null 이면 준비 상태만 보인다. */
-        fun open(context: Context, fail: FailKind?) {
+        /** 서비스에서도 열 수 있다. [fail] 이 null 이면 준비 상태만 보인다. [run] 은 이어서 기록할 실행 ID. */
+        fun open(context: Context, fail: FailKind?, run: String) {
             context.startActivity(
                 Intent(context, SetupActivity::class.java)
                     .putExtra(EXTRA_FAIL, fail?.name)
+                    .putExtra(EXTRA_RUN, run)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 런처가 한 가지 색으로 칠하므로 열쇠 구멍은 뚫는다 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.4"
+        android:scaleY="0.4"
+        android:translateX="33.2"
+        android:translateY="18.9">
+        <path
+            android:pathData="M24,102V58a28,28 0,0 1,56 0V80"
+            android:strokeWidth="13"
+            android:strokeColor="@color/on_accent" />
+        <path
+            android:fillColor="@color/on_accent"
+            android:fillType="evenOdd"
+            android:pathData="M16,76h72a14,14 0,0 1,14 14v48a14,14 0,0 1,-14 14H16a14,14 0,0 1,-14 -14V90a14,14 0,0 1,14 -14zM52,98a9,9 0,0 1,5 16.5V128H47V114.5A9,9 0,0 1,52 98z" />
+    </group>
+</vector>

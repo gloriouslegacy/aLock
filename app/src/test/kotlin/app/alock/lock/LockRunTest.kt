@@ -129,7 +129,7 @@ class LockRunTest {
 
     @Test
     fun `T2_3 제스처의 끝을 모르면 터치 시작부터 2_2초에 확인 실패`() = runTest {
-        assertFailed("gesture_cancelled", ended(FakeScreen(onTap = { awaitCancellation() }) { normal }))
+        assertFailed("gesture_unknown", ended(FakeScreen(onTap = { awaitCancellation() }) { normal }))
         assertEquals(500 + 2200, currentTime)
     }
 
@@ -189,7 +189,7 @@ class LockRunTest {
     }
 
     @Test
-    fun `T2_5처리 중 다시 누르면 무시하고 끝난 뒤에는 다시 돎`() = runTest {
+    fun `T2_5 처리 중 다시 누르면 무시하고 끝난 뒤에는 다시 돎`() = runTest {
         val screen = FakeScreen(onTap = { screenOffCount.value++; true }) { normal }
         val run = lockRun(screen)
         val first = async { run.run(ready = true) }

@@ -5,4 +5,5 @@
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
     android:description="@string/accessibility_description"
-    android:isAccessibilityTool="false" />
+    android:isAccessibilityTool="false"
+    android:settingsActivity="app.alock.setup.SetupActivity" />

@@ -15,6 +15,7 @@
     <application
         android:name=".AlockApp"
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name">
 
         <!-- 안내 화면과 태스크가 같으면 투명한 이 화면 뒤로 안내 화면이 비친다 -->
@@ -29,6 +30,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <activity

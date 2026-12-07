@@ -38,22 +38,32 @@ class LockActivity : Activity() {
         val run = newRunId()
         log.write(Level.INFO, run, "lock_start")
         scope.launch {
-            val result = try {
-                lock(run)
+            // 여기서 앱이 죽으면 접근성 서비스도 함께 죽는다
+            try {
+                report(run, lockOrFail(run))
             } catch (e: Exception) {
-                // 여기서 앱이 죽으면 접근성 서비스도 함께 죽는다
                 log.writeCrash(e)
-                // 홈 이동 직후에 안내 화면을 열면 늦게 나온 홈이 덮는다
-                delay(HOME_SETTLE_MS)
-                RunResult.Ended(FailKind.CHECK_FAILED, "error")
+            } finally {
+                finish()
             }
-            writeResult(run, result)
-            val fail = (result as? RunResult.Ended)?.fail
-            if (fail != null || result == RunResult.NotReady) {
-                // 홈으로 간 뒤에는 서비스만 화면을 열 수 있다. 서비스가 없으면 이 화면이 아직 떠 있다
-                SetupActivity.open(AlockService.connected.value ?: application, fail)
-            }
-            finish()
+        }
+    }
+
+    private suspend fun lockOrFail(run: String): RunResult = try {
+        lock(run)
+    } catch (e: Exception) {
+        log.writeCrash(e)
+        // 홈 이동 직후에 안내 화면을 열면 늦게 나온 홈이 덮는다
+        delay(HOME_SETTLE_MS)
+        RunResult.Ended(FailKind.CHECK_FAILED, "error")
+    }
+
+    private fun report(run: String, result: RunResult) {
+        writeResult(run, result)
+        val fail = (result as? RunResult.Ended)?.fail
+        if (fail != null || result == RunResult.NotReady) {
+            // 홈으로 간 뒤에는 서비스만 화면을 열 수 있다. 서비스가 없으면 이 화면이 아직 떠 있다
+            SetupActivity.open(AlockService.connected.value ?: application, fail, run)
         }
     }
 
