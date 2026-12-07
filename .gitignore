@@ -1,0 +1,13 @@
+# Claude Orchestration 로컬 파생물(커밋하지 않음, 훅이 자동 추가)
+docs/issue/dispatch-log*.md
+docs/map.md
+
+# 빌드 산출물
+build/
+.gradle/
+.kotlin/
+local.properties
+
+# 서명 키
+*.jks
+*.keystore
