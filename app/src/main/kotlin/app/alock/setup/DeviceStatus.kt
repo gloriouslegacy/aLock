@@ -44,7 +44,8 @@ suspend fun readSetupState(context: Context, log: RunLog, run: String, fail: Fai
 /** 값이 없거나 못 읽으면 null 이나 빈 글. 둘 다 모름이 된다. */
 private fun readMakerValue(context: Context, log: RunLog, run: String, maker: MakerGuide): String? = try {
     when {
-        maker.systemProperty != null -> getprop(maker.systemProperty)
+        maker.systemProperty != null ->
+            systemProperty(log, run, maker.systemProperty).ifEmpty { getprop(maker.systemProperty) }
         maker.systemSetting != null -> Settings.System.getString(context.contentResolver, maker.systemSetting)
         else -> null
     }
@@ -54,6 +55,15 @@ private fun readMakerValue(context: Context, log: RunLog, run: String, maker: Ma
 } catch (e: SecurityException) {
     log.write(Level.WARN, run, "maker_value", "result" to "denied", "error" to e.javaClass.simpleName)
     null
+}
+
+/** getprop 프로세스(Titan 2 에서 약 100ms)보다 빠르다. 공개 API 가 아니라 막히면 빈 글. */
+private fun systemProperty(log: RunLog, run: String, name: String): String = try {
+    val get = Class.forName("android.os.SystemProperties").getMethod("get", String::class.java)
+    (get.invoke(null, name) as String).trim()
+} catch (e: ReflectiveOperationException) {
+    log.write(Level.WARN, run, "maker_value", "result" to "use_getprop", "error" to e.javaClass.simpleName)
+    ""
 }
 
 private fun getprop(name: String): String {

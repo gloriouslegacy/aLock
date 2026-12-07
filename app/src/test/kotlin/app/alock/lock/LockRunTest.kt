@@ -61,7 +61,18 @@ class LockRunTest {
 
     private fun TestScope.lockRun(screen: HomeScreen?) = LockRun(MutableStateFlow(screen), testTimeSource)
 
-    private suspend fun TestScope.ended(screen: HomeScreen?) = lockRun(screen).run(ready = true) as RunResult.Ended
+    private suspend fun TestScope.ended(screen: HomeScreen?, fromLauncher: Boolean = true) =
+        lockRun(screen).run(ready = true, fromLauncher) as RunResult.Ended
+
+    /** [onRead] 대로 보이는 홈에서 [tapAt] ms 에 [normal] 의 빈 곳을 한 번만 터치한다. */
+    private suspend fun TestScope.assertTapped(tapAt: Long, fromLauncher: Boolean = true, onRead: () -> HomeRead?) {
+        val screen = FakeScreen(onTap = { screenOffCount.value++; true }, onRead)
+        assertEquals(null, ended(screen, fromLauncher).fail)
+        assertEquals(tapAt, currentTime)
+        assertEquals(listOf(50 to 350), screen.taps)
+    }
+
+    private fun TestScope.moving() = home(currentTime.toInt() % 300 + 1)
 
     private fun assertFailed(reason: String, result: RunResult.Ended) =
         assertEquals(FailKind.CHECK_FAILED to reason, result.fail to result.reason)
@@ -69,7 +80,7 @@ class LockRunTest {
     @Test
     fun `T2_1 준비됨이 아니면 홈 이동도 터치도 없음`() = runTest {
         val screen = FakeScreen { normal }
-        assertEquals(RunResult.NotReady, lockRun(screen).run(ready = false))
+        assertEquals(RunResult.NotReady, lockRun(screen).run(ready = false, fromLauncher = true))
         assertEquals(0, screen.homes)
         assertEquals(emptyList<Any>(), screen.taps)
     }
@@ -112,10 +123,10 @@ class LockRunTest {
     @Test
     fun `T2_3 터치 직전에 다시 읽은 요소가 다르면 확인 실패`() = runTest {
         var reads = 0
-        // 0~500ms 를 50ms 마다 읽은 11번 다음이 터치 직전 읽기
-        val screen = FakeScreen { if (++reads <= 11) normal else home(200) }
+        // 0~300ms 를 50ms 마다 읽은 7번 다음이 터치 직전 읽기
+        val screen = FakeScreen { if (++reads <= 7) normal else home(200) }
         assertFailed("changed", ended(screen))
-        assertEquals(12, reads)
+        assertEquals(8, reads)
         assertEquals(emptyList<Any>(), screen.taps)
     }
 
@@ -123,21 +134,21 @@ class LockRunTest {
     fun `T2_3 제스처가 취소되고 2초 동안 켜져 있으면 확인 실패`() = runTest {
         val screen = FakeScreen(onTap = { false }) { normal }
         assertFailed("gesture_cancelled", ended(screen))
-        assertEquals(2500, currentTime)
+        assertEquals(2300, currentTime)
         assertEquals(1, screen.taps.size)
     }
 
     @Test
-    fun `T2_3 제스처의 끝을 모르면 터치 시작부터 2_2초에 확인 실패`() = runTest {
+    fun `T2_3 제스처의 끝을 모르면 터치 시작부터 2_13초에 확인 실패`() = runTest {
         assertFailed("gesture_unknown", ended(FakeScreen(onTap = { awaitCancellation() }) { normal }))
-        assertEquals(500 + 2200, currentTime)
+        assertEquals(300 + 2130, currentTime)
     }
 
     @Test
     fun `T2_4 제스처가 완료되고 2초 동안 켜져 있으면 꺼지지 않음이고 다시 터치하지 않음`() = runTest {
-        val screen = FakeScreen(onTap = { delay(200); true }) { normal }
+        val screen = FakeScreen(onTap = { delay(130); true }) { normal }
         assertEquals(FailKind.STAYED_ON, ended(screen).fail)
-        assertEquals(2700, currentTime)
+        assertEquals(300 + 130 + 2000, currentTime)
         assertEquals(1, screen.taps.size)
     }
 
@@ -155,7 +166,10 @@ class LockRunTest {
         val expected = RunResult.Ended(
             connectMs = 0,
             homeMs = 300,
-            readMs = 500,
+            settleMs = 150,
+            spotMs = 0,
+            rereadMs = 0,
+            readMs = 150,
             offMs = 400,
             elements = 1,
             spot = SpotResult.Found(50, 350, 0),
@@ -168,36 +182,49 @@ class LockRunTest {
     fun `T2_4 터치가 끝나기 전에 꺼져도 성공`() = runTest {
         val screen = FakeScreen(onTap = { screenOffCount.value++; awaitCancellation() }) { normal }
         assertEquals(null, ended(screen).fail)
-        assertEquals(500, currentTime)
+        assertEquals(300, currentTime)
     }
 
     @Test
-    fun `홈으로 가는 움직임이 멈춘 뒤의 배치로 터치함`() = runTest {
-        val screen = FakeScreen(onTap = { screenOffCount.value++; true }) {
-            if (currentTime < 400) home(currentTime.toInt() + 1) else normal
+    fun `홈 첫 페이지에서 실행하면 홈 이동 0_3초 뒤에 터치함`() = runTest { assertTapped(300) { normal } }
+
+    @Test
+    fun `앱 서랍에서 실행하면 서랍이 닫히고 홈이 멈춘 뒤에 터치함`() = runTest {
+        assertTapped(450 + 150) { if (currentTime < 250) drawer else if (currentTime < 450) moving() else normal }
+    }
+
+    @Test
+    fun `다른 페이지에서 실행하면 늦게 시작한 페이지 이동이 멈춘 뒤에 터치함`() = runTest {
+        assertTapped(600 + 150) { if (currentTime < 300) home(100) else if (currentTime < 600) moving() else normal }
+    }
+
+    @Test
+    fun `다른 앱 위에서 실행하면 홈이 0_5초 동안 그대로여야 터치함`() = runTest {
+        assertTapped(200 + 500, fromLauncher = false) { if (currentTime < 200) null else normal }
+    }
+
+    @Test
+    fun `다른 앱 위에서 실행하면 홈이 나온 뒤 늦게 시작한 움직임도 기다림`() = runTest {
+        assertTapped(900 + 500, fromLauncher = false) {
+            if (currentTime < 200) null else if (currentTime < 600) home(100) else if (currentTime < 900) moving() else normal
         }
-        assertEquals(null, ended(screen).fail)
-        assertEquals(900, currentTime)
-        assertEquals(listOf(50 to 350), screen.taps)
     }
 
     @Test
     fun `홈이 2초 직전에 나와도 멈춤을 확인하고 터치함`() = runTest {
-        val screen = FakeScreen(onTap = { screenOffCount.value++; true }) { if (currentTime < 1950) null else normal }
-        assertEquals(null, ended(screen).fail)
-        assertEquals(2450, currentTime)
+        assertTapped(1950 + 500, fromLauncher = false) { if (currentTime < 1950) null else normal }
     }
 
     @Test
     fun `T2_5 처리 중 다시 누르면 무시하고 끝난 뒤에는 다시 돎`() = runTest {
         val screen = FakeScreen(onTap = { screenOffCount.value++; true }) { normal }
         val run = lockRun(screen)
-        val first = async { run.run(ready = true) }
+        val first = async { run.run(ready = true, fromLauncher = true) }
         runCurrent()
-        assertEquals(RunResult.Busy, run.run(ready = true))
+        assertEquals(RunResult.Busy, run.run(ready = true, fromLauncher = true))
         assertEquals(null, (first.await() as RunResult.Ended).fail)
         assertEquals(1, screen.taps.size)
-        assertEquals(null, (run.run(ready = true) as RunResult.Ended).fail)
+        assertEquals(null, (run.run(ready = true, fromLauncher = true) as RunResult.Ended).fail)
         assertEquals(2, screen.taps.size)
     }
 
@@ -205,8 +232,8 @@ class LockRunTest {
     fun `실행 중 예외가 나도 다음 누름은 돎`() = runTest {
         var broken = true
         val run = lockRun(FakeScreen(onTap = { screenOffCount.value++; true }) { if (broken) error("읽기 실패") else normal })
-        assertEquals("읽기 실패", runCatching { run.run(ready = true) }.exceptionOrNull()?.message)
+        assertEquals("읽기 실패", runCatching { run.run(ready = true, fromLauncher = true) }.exceptionOrNull()?.message)
         broken = false
-        assertEquals(null, (run.run(ready = true) as RunResult.Ended).fail)
+        assertEquals(null, (run.run(ready = true, fromLauncher = true) as RunResult.Ended).fail)
     }
 }

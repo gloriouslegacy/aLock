@@ -6,6 +6,10 @@ import app.alock.setup.FailKind
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import kotlin.time.TimedValue
+import kotlin.time.measureTimedValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -26,12 +30,17 @@ sealed interface RunResult {
     /**
      * 끝까지 돌았다. [fail] 이 null 이면 화면이 꺼졌다. 거치지 않은 단계의 값은 null.
      * [reason] 은 `확인 실패` 의 이유, [readMs] 는 홈 페이지가 처음 읽힌 뒤 터치 직전까지, [offMs] 는 터치 시작부터.
+     * [readMs] 안에 멈춤 확인 [settleMs] 와 터치 직전 다시 읽기 [rereadMs] 가 들어 있다.
+     * 빈 곳 계산 [spotMs] 는 멈춤 확인과 겹쳐 돈다.
      */
     data class Ended(
         val fail: FailKind? = null,
         val reason: String? = null,
         val connectMs: Long? = null,
         val homeMs: Long? = null,
+        val settleMs: Long? = null,
+        val spotMs: Long? = null,
+        val rereadMs: Long? = null,
         val readMs: Long? = null,
         val offMs: Long? = null,
         val elements: Int? = null,
@@ -46,16 +55,17 @@ class LockRun(
 ) {
     private val running = AtomicBoolean(false)
 
-    suspend fun run(ready: Boolean): RunResult {
+    /** [fromLauncher] 는 기본 런처가 이 실행을 시작했는지. 아니면 홈이 다른 앱을 밀어내며 나온다. */
+    suspend fun run(ready: Boolean, fromLauncher: Boolean): RunResult {
         if (!running.compareAndSet(false, true)) return RunResult.Busy
         try {
-            return if (ready) lock() else RunResult.NotReady
+            return if (ready) coroutineScope { lock(fromLauncher) } else RunResult.NotReady
         } finally {
             running.set(false)
         }
     }
 
-    private suspend fun lock(): RunResult.Ended {
+    private suspend fun CoroutineScope.lock(fromLauncher: Boolean): RunResult.Ended {
         var steps = RunResult.Ended()
         fun checkFailed(reason: String) = steps.copy(fail = FailKind.CHECK_FAILED, reason = reason)
 
@@ -66,14 +76,22 @@ class LockRun(
 
         val homeStart = time.markNow()
         if (!screen.goHome()) return checkFailed("home_refused")
-        val home = waitForHome(screen, homeStart)
+        val home = waitForHome(screen, homeStart, if (fromLauncher) SETTLE_MS else APP_SETTLE_MS)
+        val homeMs = home.homeMs ?: 0
         steps = steps.copy(homeMs = home.homeMs, elements = home.last?.layout?.elements?.size)
         val read = home.last ?: return checkFailed("not_home")
-        if (!home.settled) return checkFailed(read.layout.problem?.name?.lowercase() ?: "moving")
+        val finding = home.spot ?: return checkFailed(read.layout.problem?.name?.lowercase() ?: "moving")
+        steps = steps.copy(settleMs = homeStart.ms() - homeMs)
 
-        val spot = EmptySpot.find(read.layout.elements, read.layout.page, read.screen, read.densityDpi)
+        val (spot, spotTime) = finding.await()
+        val rereadStart = time.markNow()
         val same = screen.read() == read
-        steps = steps.copy(readMs = homeStart.ms() - (home.homeMs ?: 0), spot = spot)
+        steps = steps.copy(
+            spotMs = spotTime.inWholeMilliseconds,
+            rereadMs = rereadStart.ms(),
+            readMs = homeStart.ms() - homeMs,
+            spot = spot,
+        )
         if (!same) return checkFailed("changed")
         return when (spot) {
             is SpotResult.CheckFailed -> checkFailed("no_elements")
@@ -82,12 +100,14 @@ class LockRun(
         }
     }
 
-    private class HomeWait(val settled: Boolean, val last: HomeRead?, val homeMs: Long?)
+    /** [spot] 은 멈춘 [last] 의 빈 곳. 멈추지 않았으면 null. */
+    private class HomeWait(val spot: Deferred<TimedValue<SpotResult>>?, val last: HomeRead?, val homeMs: Long?)
 
-    /** 홈 페이지가 [HOME_LIMIT_MS] 안에 읽히고 [SETTLE_MS] 동안 그대로일 때까지 기다린다. */
-    private suspend fun waitForHome(screen: HomeScreen, start: TimeMark): HomeWait {
+    /** 홈 페이지가 [HOME_LIMIT_MS] 안에 읽히고 [settleMs] 동안 그대로일 때까지 기다린다. */
+    private suspend fun CoroutineScope.waitForHome(screen: HomeScreen, start: TimeMark, settleMs: Long): HomeWait {
         var homeMs: Long? = null
         var last: HomeRead? = null
+        var spot: Deferred<TimedValue<SpotResult>>? = null
         var since: TimeMark = start
         while (start.ms() < if (homeMs == null) HOME_LIMIT_MS else SETTLE_LIMIT_MS) {
             val read = screen.read()
@@ -96,13 +116,19 @@ class LockRun(
             if (read != last) {
                 last = read
                 since = time.markNow()
-            } else if (hasPage && since.ms() >= SETTLE_MS) {
-                return HomeWait(true, last, homeMs)
+                spot?.cancel()
+                spot = if (read != null && hasPage) async { time.measureTimedValue { findSpot(read) } } else null
+            } else if (hasPage && since.ms() >= settleMs && start.ms() >= MOVE_START_MS) {
+                return HomeWait(spot, last, homeMs)
             }
             delay(POLL_MS)
         }
-        return HomeWait(false, last, homeMs)
+        spot?.cancel()
+        return HomeWait(null, last, homeMs)
     }
+
+    private fun findSpot(read: HomeRead): SpotResult =
+        EmptySpot.find(read.layout.elements, read.layout.page, read.screen, read.densityDpi)
 
     private suspend fun tap(
         screen: HomeScreen,
@@ -143,18 +169,24 @@ class LockRun(
         const val HOME_LIMIT_MS = 2000L
         const val OFF_LIMIT_MS = 2000L
 
-        /** 홈 이동부터 멈춤 확인까지의 상한. 홈이 2초에 나와도 움직임 500ms 와 [SETTLE_MS] 가 들어간다. */
+        /** 홈 이동부터 멈춤 확인까지의 상한. 홈이 2초에 나와도 움직임 500ms 와 [APP_SETTLE_MS] 가 들어간다. */
         const val SETTLE_LIMIT_MS = 3000L
 
-        /** 터치 시작부터. 제스처 길이 200ms 에 [OFF_LIMIT_MS] 를 더했다. 시스템이 끝을 알려 주지 않을 때만 걸린다. */
-        const val GESTURE_LIMIT_MS = 200 + OFF_LIMIT_MS
+        /** 터치 시작부터. 제스처 길이 130ms 에 [OFF_LIMIT_MS] 를 더했다. 시스템이 끝을 알려 주지 않을 때만 걸린다. */
+        const val GESTURE_LIMIT_MS = 130 + OFF_LIMIT_MS
 
         const val POLL_MS = 50L
 
+        /** 런처에서 실행했을 때의 멈춤 확인. 런처가 이미 앞에 있어 남은 움직임은 요소 좌표가 바뀌는 것뿐이다. */
+        const val SETTLE_MS = 150L
+
         /**
-         * 같다고 볼 두 읽기 사이의 간격. Titan 2 시험에서 런처가 나온 뒤 500ms 를 기다려 10번 중 10번 꺼졌다.
-         * 더 짧으면 움직임이 시작되기 전이나 좌표가 안 바뀌는 움직임 중에도 같게 읽힐 수 있다.
+         * 다른 앱 위에서 실행했을 때의 멈춤 확인. 홈 창이 나오는 움직임은 요소 좌표가 안 바뀌어 같게 읽힐 수 있다.
+         * Titan 2 시험에서 런처가 나온 뒤 500ms 를 기다려 10번 중 10번 꺼졌다.
          */
-        const val SETTLE_MS = 500L
+        const val APP_SETTLE_MS = 500L
+
+        /** 홈 이동부터 이때까지는 멈췄다고 보지 않는다. 첫 페이지로 넘어가는 움직임이 아직 시작되지 않았을 수 있다. */
+        const val MOVE_START_MS = 300L
     }
 }

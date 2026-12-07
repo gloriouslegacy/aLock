@@ -3,6 +3,7 @@ package app.alock.lock
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import app.alock.home.SpotResult
 import app.alock.log.HasRunLog
 import app.alock.log.Level
@@ -36,11 +37,14 @@ class LockActivity : Activity() {
 
     private fun press() {
         val run = newRunId()
-        log.write(Level.INFO, run, "lock_start")
+        // onNewIntent 안에서만 새 값이라 여기서 읽는다
+        val from = referrer?.host
+        val fromLauncher = from != null && from == defaultLauncher(packageManager)
+        log.write(Level.INFO, run, "lock_start", "fromLauncher" to fromLauncher)
         scope.launch {
             // 여기서 앱이 죽으면 접근성 서비스도 함께 죽는다
             try {
-                report(run, lockOrFail(run))
+                report(run, lockOrFail(run, fromLauncher))
             } catch (e: Exception) {
                 log.writeCrash(e)
             } finally {
@@ -49,8 +53,8 @@ class LockActivity : Activity() {
         }
     }
 
-    private suspend fun lockOrFail(run: String): RunResult = try {
-        lock(run)
+    private suspend fun lockOrFail(run: String, fromLauncher: Boolean): RunResult = try {
+        lock(run, fromLauncher)
     } catch (e: Exception) {
         log.writeCrash(e)
         // 홈 이동 직후에 안내 화면을 열면 늦게 나온 홈이 덮는다
@@ -68,8 +72,10 @@ class LockActivity : Activity() {
     }
 
     /** 서비스가 연결되면 바로 닫는다. 먼저 닫으면 연결되지 않았을 때 안내 화면을 못 열 수 있다. */
-    private suspend fun lock(run: String): RunResult = coroutineScope {
+    private suspend fun lock(run: String, fromLauncher: Boolean): RunResult = coroutineScope {
+        val start = SystemClock.elapsedRealtime()
         val ready = readSetupState(application, log, run, fail = null).isReady
+        if (ready && fromLauncher) delay(start + LAUNCH_MS - SystemClock.elapsedRealtime())
         val closing = launch {
             if (ready) {
                 AlockService.connected.filterNotNull().first()
@@ -77,7 +83,7 @@ class LockActivity : Activity() {
             }
         }
         // 홈 화면 읽기가 스레드를 막는다
-        withContext(Dispatchers.Default) { AlockService.lockRun.run(ready) }.also { closing.cancel() }
+        withContext(Dispatchers.Default) { AlockService.lockRun.run(ready, fromLauncher) }.also { closing.cancel() }
     }
 
     private fun writeResult(run: String, result: RunResult) {
@@ -100,6 +106,9 @@ class LockActivity : Activity() {
             "reason" to ended?.reason,
             "connectMs" to ended?.connectMs,
             "homeMs" to ended?.homeMs,
+            "settleMs" to ended?.settleMs,
+            "spotMs" to ended?.spotMs,
+            "rereadMs" to ended?.rereadMs,
             "readMs" to ended?.readMs,
             "offMs" to ended?.offMs,
             "elements" to ended?.elements,
@@ -111,6 +120,9 @@ class LockActivity : Activity() {
 
     private companion object {
         const val HOME_SETTLE_MS = 1000L
+
+        /** 이보다 먼저 홈으로 가면 런처의 앱 여는 움직임이 앱 서랍 닫기를 취소해 서랍이 열린 채 남을 수 있다. */
+        const val LAUNCH_MS = 100L
 
         /** 이 화면이 닫힌 뒤에도 실행이 이어져야 해서 화면에 묶지 않는다. */
         val scope = MainScope()

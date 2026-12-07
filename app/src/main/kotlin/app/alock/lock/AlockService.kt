@@ -24,6 +24,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 
+internal fun defaultLauncher(packages: PackageManager): String? = packages
+    .resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
+    ?.activityInfo?.packageName
+
 /** 화면 요소의 글자·설명은 읽지 않는다(Q4). */
 class AlockService : AccessibilityService(), HomeScreen {
 
@@ -69,7 +73,7 @@ class AlockService : AccessibilityService(), HomeScreen {
     override fun goHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
 
     override fun read(): HomeRead? {
-        val launcher = defaultLauncher() ?: return null
+        val launcher = defaultLauncher(packageManager) ?: return null
         val root = rootInActiveWindow ?: return null
         if (root.packageName?.toString() != launcher || !root.refresh()) return null
         val home = root.toHomeNode()
@@ -79,10 +83,6 @@ class AlockService : AccessibilityService(), HomeScreen {
         // 화면 크기를 따로 읽으면 회전 중에 요소 좌표와 어긋날 수 있어 런처 창의 자리를 쓴다
         return HomeRead(HomeClassifier.classify(home, otherBounds), home.bounds, resources.configuration.densityDpi)
     }
-
-    private fun defaultLauncher(): String? = packageManager
-        .resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
-        ?.activityInfo?.packageName
 
     /**
      * [AccessibilityNodeInfo.refresh] 한 요소에만 부른다. 움직이는 중에는 이벤트가 없어 시스템이 저장해 둔
@@ -122,8 +122,8 @@ class AlockService : AccessibilityService(), HomeScreen {
     }
 
     companion object {
-        private const val TAP_MS = 50L
-        private const val TAP_INTERVAL_MS = 150L
+        private const val TAP_MS = 30L
+        private const val TAP_INTERVAL_MS = 100L
 
         private val connection = MutableStateFlow<AlockService?>(null)
 
