@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aLock 준비 화면 A안</title>
+<!--
+  버리는 목업. A안: 큰 자물쇠와 준비 항목 2개를 한 화면에 모두 보인다.
+  폭 700 이상: 상태 전환 단추와 화면 틀 2개(이 파일을 iframe 으로 다시 연다).
+  폭 700 미만: 앱 화면만. 상태는 #none #half #unknown #ready #noempty 로 고른다.
+  위아래 24 는 상태 표시줄·제스처 막대 자리다.
+-->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #F1F3F5; --surface: #FFFFFF; --text: #1B1F24; --sub: #555C66; --line: #7A828D;
+  --accent: #F2B705; --on-accent: #1B1F24; --danger: #B3261E;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #20252B; --surface: #2B3138; --text: #F0F2F4; --sub: #B4BBC4; --line: #8A929D;
+    --danger: #FFB4AB;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/24px system-ui, Roboto, "Noto Sans KR", sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+
+/* 앱 화면 */
+.app { min-height: 100dvh; padding: 40px 24px; display: flex; flex-direction: column; gap: 24px; }
+.hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.lock { width: 128px; height: auto; margin-bottom: 16px; }
+.shackle { fill: none; stroke: var(--text); stroke-width: 13; transition: transform .3s ease-out; }
+.open .shackle { transform: translateY(-22px); }
+.body { fill: var(--accent); stroke: var(--text); stroke-width: 4; }
+.keyhole { fill: var(--on-accent); }
+.mark { display: none; fill: var(--danger); }
+.failed .body { fill: var(--surface); stroke: var(--danger); }
+.failed .keyhole { display: none; }
+.failed .mark { display: inline; }
+h1 { font-size: 24px; line-height: 32px; font-weight: 700; }
+.lead { margin-top: 8px; white-space: pre-line; }
+h1, .lead { text-wrap: balance; }
+.items { list-style: none; padding: 0; }
+.item { min-height: 72px; padding: 12px 0; display: flex; gap: 16px; border-top: 1px solid var(--line); }
+.item:last-child { border-bottom: 1px solid var(--line); }
+.icon { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+h2 { font-size: 18px; line-height: 24px; font-weight: 500; }
+.status { font-size: 14px; line-height: 20px; color: var(--sub); }
+.desc { margin-top: 8px; }
+.primary { width: 100%; min-height: 56px; margin-top: 24px; padding: 8px 16px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-weight: 700; }
+
+/* 거의 정사각형: 자물쇠 왼쪽, 항목 오른쪽 */
+@media (min-width: 520px) and (min-aspect-ratio: 3/4) {
+  .app { flex-direction: row; align-items: center; gap: 32px; }
+  .hero { flex: 0 0 200px; }
+  .lock { width: 168px; margin-bottom: 24px; }
+  .setup { flex: 1; min-width: 0; }
+}
+
+/* 화면 틀 밖의 목업 조작부 */
+.stage { display: none; }
+@media (min-width: 700px) {
+  .app { display: none; }
+  .stage { display: block; padding: 24px; }
+  .switch { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+  .switch button { min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 14px; }
+  .switch [aria-pressed=true] { background: var(--text); color: var(--bg); font-weight: 700; }
+  .frames { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  iframe { flex: none; box-sizing: content-box; border: 1px solid var(--line); }
+}
+@media (prefers-reduced-motion: reduce) { .shackle { transition: none; } }
+</style>
+</head>
+<body>
+
+<main class="app">
+  <section class="hero">
+    <svg class="lock" id="lock" viewBox="8 -18 104 154" role="img">
+      <path class="shackle" d="M32 84V40a28 28 0 0 1 56 0V62"/>
+      <rect class="body" x="12" y="60" width="96" height="72" rx="12"/>
+      <path class="keyhole" d="M60 80a9 9 0 0 1 5 16.500V110H55V96.500A9 9 0 0 1 60 80z"/>
+      <path class="mark" d="M55 76h10v26H55zM55 108h10v10H55z"/>
+    </svg>
+    <h1 id="title"></h1>
+    <p class="lead" id="lead"></p>
+  </section>
+  <section class="setup">
+    <ul class="items" id="items"></ul>
+    <button class="primary" id="primary" type="button"></button>
+  </section>
+</main>
+
+<div class="stage">
+  <div class="switch" id="switch" role="group" aria-label="목업 상태">
+    <button type="button" data-state="none">둘 다 안 됨</button>
+    <button type="button" data-state="half">하나만 됨</button>
+    <button type="button" data-state="unknown">확인할 수 없음</button>
+    <button type="button" data-state="ready">준비 완료</button>
+    <button type="button" data-state="noempty">빈 곳 없음</button>
+  </div>
+  <div class="frames" id="frames"></div>
+</div>
+
+<script>
+const ICONS = {
+  on: '<circle cx="12" cy="12" r="9"/><path d="M8 12.500l3 3 5-6"/>',
+  off: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
+  unknown: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.700M12 16.500v.01"/>',
+};
+const LABELS = { on: '켜짐', off: '꺼짐', unknown: '확인할 수 없음' };
+const ITEMS = [
+  { title: '두 번 터치로 화면 끄기',
+    desc: '폰의 디스플레이 설정에서 켭니다. 해당 기능이 활성화되어 있어야 잠금 기능이 작동합니다.' },
+  { title: '접근성 권한',
+    desc: '홈 화면의 빈 곳을 찾아 두 번 터치하는 데만 씁니다. 화면 내용을 저장하거나 보내지 않습니다.' },
+];
+const STATES = {
+  none: { items: ['off', 'off'], lock: 'open', title: '두 가지를 켜 주세요',
+    lead: '다 켜면 자물쇠 아이콘으로 화면을 끌 수 있습니다.', button: '디스플레이 설정 열기' },
+  half: { items: ['on', 'off'], lock: 'open', title: '하나만 더 켜 주세요',
+    lead: '다 켜면 자물쇠 아이콘으로 화면을 끌 수 있습니다.', button: '접근성 설정 열기' },
+  unknown: { items: ['unknown', 'on'], lock: 'open', title: '두 번 터치를 켜 주세요',
+    lead: '이 폰에서는 켜짐 여부를 확인할 수 없습니다. 이미 켰다면 그대로 쓰시면 됩니다.', button: '디스플레이 설정 열기' },
+  ready: { items: ['on', 'on'], lock: 'closed', title: '준비가 끝났습니다',
+    lead: '자물쇠 아이콘을 누르면 화면이 꺼집니다.\n아이콘을 길게 눌러 ‘설정’을 고르면 이 화면을 다시 열 수 있습니다.', button: '닫기' },
+  noempty: { items: ['on', 'on'], lock: 'closed failed', title: '홈 화면에 빈 곳이 없습니다',
+    lead: '아이콘이나 위젯을 다른 페이지로 옮겨 한 칸을 비운 뒤, 자물쇠 아이콘을 다시 눌러 주세요.', button: '홈 화면으로 가기' },
+};
+const LOCK_NAMES = { open: '열린 자물쇠', closed: '닫힌 자물쇠', 'closed failed': '느낌표가 있는 자물쇠' };
+const $ = id => document.getElementById(id);
+
+function render() {
+  const key = STATES[location.hash.slice(1)] ? location.hash.slice(1) : 'none';
+  const state = STATES[key];
+  $('lock').setAttribute('class', 'lock ' + state.lock);
+  $('lock').setAttribute('aria-label', LOCK_NAMES[state.lock]);
+  $('title').textContent = state.title;
+  $('lead').textContent = state.lead;
+  $('primary').textContent = state.button;
+  $('items').innerHTML = ITEMS.map((item, i) => {
+    const s = state.items[i];
+    return `<li class="item"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[s]}</svg>
+      <div><h2>${item.title}</h2><p class="status">${LABELS[s]}</p>${s === 'on' ? '' : `<p class="desc">${item.desc}</p>`}</div></li>`;
+  }).join('');
+  for (const b of $('switch').children) b.setAttribute('aria-pressed', b.dataset.state === key);
+  for (const f of $('frames').children) f.src = location.pathname + '#' + key;
+}
+
+if (matchMedia('(min-width: 700px)').matches) {
+  for (const [w, h] of [[360, 780], [574, 640]]) {
+    const f = document.createElement('iframe');
+    f.width = w; f.height = h; f.title = `앱 화면 ${w}×${h}`;
+    $('frames').append(f);
+  }
+}
+$('switch').onclick = e => { if (e.target.dataset.state) location.hash = e.target.dataset.state; };
+addEventListener('hashchange', render);
+render();
+</script>
+</body>
+</html>
