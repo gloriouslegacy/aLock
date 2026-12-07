@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 자물쇠 그림은 104×154 이고 열린 고리는 22 올라간다 -->
+<resources>
+    <dimen name="lock_width">128dp</dimen>
+    <dimen name="lock_height">190dp</dimen>
+    <dimen name="shackle_lift">27dp</dimen>
+</resources>

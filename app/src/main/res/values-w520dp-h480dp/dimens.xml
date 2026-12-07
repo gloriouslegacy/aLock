@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="lock_width">168dp</dimen>
+    <dimen name="lock_height">249dp</dimen>
+    <dimen name="shackle_lift">36dp</dimen>
+</resources>

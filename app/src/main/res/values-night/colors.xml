@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#20252B</color>
+    <color name="surface">#2B3138</color>
+    <color name="text">#F0F2F4</color>
+    <color name="text_sub">#B4BBC4</color>
+    <color name="line">#8A929D</color>
+    <color name="danger">#FFB4AB</color>
+</resources>

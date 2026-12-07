@@ -17,9 +17,9 @@
 규칙:
 - home, guide, LockRun, HomeScreen, SetupState, RunLog 는 android·androidx 를 import 하지 않는다
 - GLOBAL_ACTION_LOCK_SCREEN, 기기 관리자, INTERNET 권한을 쓰지 않는다
-- 화면 요소의 글자·이름은 AlockService 밖으로 넘기지 않는다
+- 화면 요소의 글자·설명(text, contentDescription)은 읽지 않는다. 클래스 이름과 id 는 분류에만 쓰고 기록하지 않는다
 - 화면 꺼짐은 터치 전에 세기 시작한다. 자동으로 다시 터치하지 않는다
 - 앱 목록 아이콘은 LockActivity 하나
-- src/debug/ 의 SpikeActivity 는 시험용이다. F2 가 끝나면 지운다
+- 로그는 AlockApp 이 아니라 HasRunLog 로 얻는다
 - 상태 값 읽기는 adb install 로 깐 APK 로 확인한다(testOnly APK 는 결과가 틀림)
 ADR: docs/design/baseline.md · 화면: docs/design/ui.md

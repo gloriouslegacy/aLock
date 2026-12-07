@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 거의 정사각형이거나 넓은 화면. 자물쇠 왼쪽, 항목과 버튼 오른쪽. 바깥 틀이 시스템 막대 자리를 비운다 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:id="@+id/content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="24dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="8dp"
+        android:visibility="invisible">
+
+        <ScrollView
+            android:layout_width="200dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="32dp"
+            android:requiresFadingEdge="vertical">
+
+            <include layout="@layout/setup_hero" />
+        </ScrollView>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <!-- 높이가 모자랄 때만 weight 만큼 줄어들어 버튼이 늘 보인다 -->
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:requiresFadingEdge="vertical">
+
+                <include layout="@layout/setup_items" />
+            </ScrollView>
+
+            <include layout="@layout/setup_buttons" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

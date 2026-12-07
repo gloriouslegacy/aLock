@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <Button
+        android:id="@+id/primary"
+        style="@style/Text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/primary_button"
+        android:foreground="@drawable/focus_ring"
+        android:foregroundTint="@color/on_accent"
+        android:minHeight="56dp"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="8dp"
+        android:stateListAnimator="@null"
+        android:textColor="@color/on_accent"
+        android:textStyle="bold" />
+
+    <Button
+        android:id="@+id/export"
+        style="@style/Text.Sub"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="8dp"
+        android:background="?android:selectableItemBackground"
+        android:foreground="@drawable/focus_ring"
+        android:minHeight="48dp"
+        android:paddingHorizontal="16dp"
+        android:text="@string/export_logs" />
+</merge>
