@@ -40,10 +40,13 @@ class AlockService : AccessibilityService(), HomeScreen {
 
     private var receiving = false
 
+    private val tilePanel = TilePanel(this, screenOffCount)
+
     override fun onServiceConnected() {
         if (!receiving) registerReceiver(offReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
         receiving = true
         connection.value = this
+        panelConnection.value = tilePanel
         (application as HasRunLog).log.write(Level.INFO, newRunId(), "service_connected")
     }
 
@@ -60,6 +63,8 @@ class AlockService : AccessibilityService(), HomeScreen {
     /** 끊길 때 onUnbind 와 onDestroy 에서 두 번 불려도 한 번만 정리한다. */
     private fun disconnect() {
         connection.compareAndSet(this, null)
+        panelConnection.compareAndSet(tilePanel, null)
+        tilePanel.removeCover()
         if (!receiving) return
         receiving = false
         unregisterReceiver(offReceiver)
@@ -130,7 +135,12 @@ class AlockService : AccessibilityService(), HomeScreen {
         /** 시스템이 연결한 서비스. 연결 전이거나 꺼져 있으면 null. */
         val connected = connection.asStateFlow()
 
+        private val panelConnection = MutableStateFlow<TilePanel?>(null)
+
         /** 앱에 하나만 있는 화면 끄기 순서. */
         val lockRun = LockRun(connected)
+
+        /** 앱에 하나만 있는 타일로 끄는 순서. */
+        val tileRun = TileRun(panelConnection)
     }
 }

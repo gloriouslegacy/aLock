@@ -61,13 +61,21 @@ class LockRunTest {
 
     private fun TestScope.lockRun(screen: HomeScreen?) = LockRun(MutableStateFlow(screen), testTimeSource)
 
-    private suspend fun TestScope.ended(screen: HomeScreen?, fromLauncher: Boolean = true) =
-        lockRun(screen).run(ready = true, fromLauncher) as RunResult.Ended
+    private suspend fun TestScope.ended(
+        screen: HomeScreen?,
+        fromLauncher: Boolean = true,
+        offCountBeforeTile: Int? = null,
+    ) = lockRun(screen).run(ready = true, fromLauncher, offCountBeforeTile) as RunResult.Ended
 
     /** [onRead] 대로 보이는 홈에서 [tapAt] ms 에 [normal] 의 빈 곳을 한 번만 터치한다. */
-    private suspend fun TestScope.assertTapped(tapAt: Long, fromLauncher: Boolean = true, onRead: () -> HomeRead?) {
+    private suspend fun TestScope.assertTapped(
+        tapAt: Long,
+        fromLauncher: Boolean = true,
+        offCountBeforeTile: Int? = null,
+        onRead: () -> HomeRead?,
+    ) {
         val screen = FakeScreen(onTap = { screenOffCount.value++; true }, onRead)
-        assertEquals(null, ended(screen, fromLauncher).fail)
+        assertEquals(null, ended(screen, fromLauncher, offCountBeforeTile).fail)
         assertEquals(tapAt, currentTime)
         assertEquals(listOf(50 to 350), screen.taps)
     }
@@ -226,6 +234,51 @@ class LockRunTest {
         assertEquals(1, screen.taps.size)
         assertEquals(null, (run.run(ready = true, fromLauncher = true) as RunResult.Ended).fail)
         assertEquals(2, screen.taps.size)
+    }
+
+    @Test
+    fun `T2_7 F7 이 넘긴 실행은 런처에서 눌렀어도 홈이 0_5초 동안 그대로여야 터치함`() = runTest {
+        assertTapped(500, fromLauncher = true, offCountBeforeTile = 0) { normal }
+    }
+
+    @Test
+    fun `T2_7 넘겨받기 전에 이미 꺼졌으면 홈 이동도 터치도 없이 성공`() = runTest {
+        val screen = FakeScreen { normal }.apply { screenOffCount.value = 1 }
+        assertEquals(null, ended(screen, offCountBeforeTile = 0).fail)
+        assertEquals(0, screen.homes)
+        assertEquals(emptyList<Any>(), screen.taps)
+    }
+
+    @Test
+    fun `T2_7 홈을 기다리는 동안 꺼지면 홈이 읽히든 아니든 터치 없이 성공`() = runTest {
+        for (read in listOf(normal, null)) {
+            val start = currentTime
+            val screen = FakeScreen { read }
+            backgroundScope.launch {
+                delay(320)
+                screen.screenOffCount.value++
+            }
+            assertEquals(null, ended(screen, offCountBeforeTile = 0).fail)
+            assertEquals(350, currentTime - start)
+            assertEquals(emptyList<Any>(), screen.taps)
+        }
+    }
+
+    @Test
+    fun `T2_7 터치 직전 다시 읽는 동안 꺼지면 요소가 달라도 터치 없이 성공`() = runTest {
+        val offCount = MutableStateFlow(0)
+        var reads = 0
+        // 0~500ms 를 50ms 마다 읽은 11번 다음이 터치 직전 읽기
+        val screen = object : HomeScreen by FakeScreen(onTap = { error("터치함") }, onRead = { null }) {
+            override val screenOffCount = offCount
+            override fun read(): HomeRead? {
+                if (++reads <= 11) return normal
+                offCount.value++
+                return null
+            }
+        }
+        assertEquals(null, ended(screen, offCountBeforeTile = 0).fail)
+        assertEquals(12, reads)
     }
 
     @Test

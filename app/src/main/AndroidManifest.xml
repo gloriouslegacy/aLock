@@ -10,6 +10,8 @@
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="application/zip" />
         </intent>
+        <!-- 잠금 타일 이름을 읽는다 -->
+        <package android:name="com.android.systemui" />
     </queries>
 
     <application

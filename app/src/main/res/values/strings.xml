@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">aLock</string>
-    <string name="accessibility_description">홈 화면의 빈 곳을 찾아 두 번 터치하는 데만 씁니다. 화면 내용을 저장하거나 보내지 않습니다.</string>
+    <string name="accessibility_description">빠른 설정의 잠금 타일을 누르거나 홈 화면의 빈 곳을 두 번 터치하는 데만 씁니다. 화면 내용을 저장하거나 보내지 않습니다.</string>
     <string name="settings">설정</string>
     <string name="state_on">켜짐</string>
     <string name="state_off">꺼짐</string>

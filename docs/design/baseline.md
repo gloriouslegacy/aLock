@@ -31,6 +31,8 @@ AlockApp(앱 시작) → lock, log
 | `home/HomeClassifier.kt` | 새 런처의 홈 구조를 지원할 때(V2) | 없음 |
 | `lock/LockRun.kt` | 화면 끄기 순서·제한 시간이 바뀔 때(F2) | 없음 |
 | `lock/HomeScreen.kt` | 그 순서가 폰에 시키는 일이 바뀔 때(인터페이스) | 없음 |
+| `lock/TileRun.kt` | 타일로 끄는 순서·제한 시간이 바뀔 때(F7) | 없음 |
+| `lock/TilePanel.kt` | 가림막·빠른 설정 패널·타일 찾는 법이 바뀔 때(F7) | 있음 |
 | `lock/AlockService.kt` | 접근성 API 쓰는 법이 바뀔 때 | 있음 |
 | `lock/LockActivity.kt` | 아이콘을 눌렀을 때의 갈림이 바뀔 때(F2·F5) | 있음 |
 | `guide/MakerGuide.kt` | 제조사가 늘 때(V1) | 없음 |

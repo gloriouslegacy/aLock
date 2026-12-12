@@ -26,7 +26,7 @@ class SetupStateTest {
     private val goHome = SetupButton("홈 화면으로 가기", GoHome)
 
     private val lockText = "설정 > 디스플레이\n해당 기능이 활성화되어 있어야 잠금 기능이 작동합니다."
-    private val accessibilityText = "홈 화면의 빈 곳을 찾아 두 번 터치하는 데만 씁니다. " +
+    private val accessibilityText = "빠른 설정의 잠금 타일을 누르거나 홈 화면의 빈 곳을 두 번 터치하는 데만 씁니다. " +
         "화면 내용을 저장하거나 보내지 않습니다. 바로가기는 켜지 않아도 됩니다."
 
     private fun state(

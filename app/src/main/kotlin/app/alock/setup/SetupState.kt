@@ -128,8 +128,8 @@ data class SetupState(
 
         private fun accessibilityItem(on: Boolean, sdk: Int): SetupItem {
             val description = listOfNotNull(
-                "홈 화면의 빈 곳을 찾아 두 번 터치하는 데만 씁니다. 화면 내용을 저장하거나 보내지 않습니다. " +
-                    "바로가기는 켜지 않아도 됩니다.",
+                "빠른 설정의 잠금 타일을 누르거나 홈 화면의 빈 곳을 두 번 터치하는 데만 씁니다. " +
+                    "화면 내용을 저장하거나 보내지 않습니다. 바로가기는 켜지 않아도 됩니다.",
                 "켤 수 없으면 앱 정보의 메뉴에서 '제한된 설정 허용'을 누른 뒤 다시 켜 주세요."
                     .takeIf { sdk >= ANDROID_13 },
             ).joinToString("\n")

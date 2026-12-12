@@ -55,17 +55,21 @@ class LockRun(
 ) {
     private val running = AtomicBoolean(false)
 
-    /** [fromLauncher] 는 기본 런처가 이 실행을 시작했는지. 아니면 홈이 다른 앱을 밀어내며 나온다. */
-    suspend fun run(ready: Boolean, fromLauncher: Boolean): RunResult {
+    /**
+     * [fromLauncher] 는 기본 런처가 이 실행을 시작했는지. 아니면 홈이 다른 앱을 밀어내며 나온다.
+     * [offCountBeforeTile] 은 잠금 타일(F7)이 넘긴 실행이면 타일 순서를 시작하기 전의 [HomeScreen.screenOffCount], 아니면 null.
+     * 타일이 늦게 화면을 끌 수 있어, 터치 전에 이보다 늘면 터치하지 않고 성공으로 끝낸다.
+     */
+    suspend fun run(ready: Boolean, fromLauncher: Boolean, offCountBeforeTile: Int? = null): RunResult {
         if (!running.compareAndSet(false, true)) return RunResult.Busy
         try {
-            return if (ready) coroutineScope { lock(fromLauncher) } else RunResult.NotReady
+            return if (ready) coroutineScope { lock(fromLauncher, offCountBeforeTile) } else RunResult.NotReady
         } finally {
             running.set(false)
         }
     }
 
-    private suspend fun CoroutineScope.lock(fromLauncher: Boolean): RunResult.Ended {
+    private suspend fun CoroutineScope.lock(fromLauncher: Boolean, offCountBeforeTile: Int?): RunResult.Ended {
         var steps = RunResult.Ended()
         fun checkFailed(reason: String) = steps.copy(fail = FailKind.CHECK_FAILED, reason = reason)
 
@@ -73,12 +77,16 @@ class LockRun(
         val screen = withTimeoutOrNull(CONNECT_LIMIT_MS) { service.filterNotNull().first() }
             ?: return checkFailed("no_service")
         steps = steps.copy(connectMs = connectStart.ms())
+        fun tileTurnedOff() = offCountBeforeTile != null && screen.screenOffCount.value > offCountBeforeTile
+        if (tileTurnedOff()) return steps
 
         val homeStart = time.markNow()
         if (!screen.goHome()) return checkFailed("home_refused")
-        val home = waitForHome(screen, homeStart, if (fromLauncher) SETTLE_MS else APP_SETTLE_MS)
+        val settleMs = if (fromLauncher && offCountBeforeTile == null) SETTLE_MS else APP_SETTLE_MS
+        val home = waitForHome(screen, homeStart, settleMs, ::tileTurnedOff)
         val homeMs = home.homeMs ?: 0
         steps = steps.copy(homeMs = home.homeMs, elements = home.last?.layout?.elements?.size)
+        if (tileTurnedOff()) return steps
         val read = home.last ?: return checkFailed("not_home")
         val finding = home.spot ?: return checkFailed(read.layout.problem?.name?.lowercase() ?: "moving")
         steps = steps.copy(settleMs = homeStart.ms() - homeMs)
@@ -92,6 +100,7 @@ class LockRun(
             readMs = homeStart.ms() - homeMs,
             spot = spot,
         )
+        if (tileTurnedOff()) return steps
         if (!same) return checkFailed("changed")
         return when (spot) {
             is SpotResult.CheckFailed -> checkFailed("no_elements")
@@ -103,13 +112,18 @@ class LockRun(
     /** [spot] 은 멈춘 [last] 의 빈 곳. 멈추지 않았으면 null. */
     private class HomeWait(val spot: Deferred<TimedValue<SpotResult>>?, val last: HomeRead?, val homeMs: Long?)
 
-    /** 홈 페이지가 [HOME_LIMIT_MS] 안에 읽히고 [settleMs] 동안 그대로일 때까지 기다린다. */
-    private suspend fun CoroutineScope.waitForHome(screen: HomeScreen, start: TimeMark, settleMs: Long): HomeWait {
+    /** 홈 페이지가 [HOME_LIMIT_MS] 안에 읽히고 [settleMs] 동안 그대로이거나 [turnedOff] 일 때까지 기다린다. */
+    private suspend fun CoroutineScope.waitForHome(
+        screen: HomeScreen,
+        start: TimeMark,
+        settleMs: Long,
+        turnedOff: () -> Boolean,
+    ): HomeWait {
         var homeMs: Long? = null
         var last: HomeRead? = null
         var spot: Deferred<TimedValue<SpotResult>>? = null
         var since: TimeMark = start
-        while (start.ms() < if (homeMs == null) HOME_LIMIT_MS else SETTLE_LIMIT_MS) {
+        while (!turnedOff() && start.ms() < if (homeMs == null) HOME_LIMIT_MS else SETTLE_LIMIT_MS) {
             val read = screen.read()
             val hasPage = read?.layout?.page != null
             if (hasPage && homeMs == null) homeMs = start.ms()
@@ -181,7 +195,8 @@ class LockRun(
         const val SETTLE_MS = 150L
 
         /**
-         * 다른 앱 위에서 실행했을 때의 멈춤 확인. 홈 창이 나오는 움직임은 요소 좌표가 안 바뀌어 같게 읽힐 수 있다.
+         * 다른 앱 위에서 실행했거나 빠른 설정 패널이 막 닫힌(F7) 때의 멈춤 확인. 홈 창이 나오는 움직임은 요소 좌표가
+         * 안 바뀌어 같게 읽힐 수 있다.
          * Titan 2 시험에서 런처가 나온 뒤 500ms 를 기다려 10번 중 10번 꺼졌다.
          */
         const val APP_SETTLE_MS = 500L

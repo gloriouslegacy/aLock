@@ -5,7 +5,10 @@ import app.alock.home.HomeElement
 import app.alock.home.HomeLayout
 import app.alock.home.SpotResult
 import app.alock.lock.HomeRead
+import app.alock.lock.LockTile
 import app.alock.lock.RunResult
+import app.alock.lock.TileResult
+import app.alock.lock.TileScreen
 import java.io.File
 import java.lang.reflect.Modifier
 import javax.xml.parsers.DocumentBuilderFactory
@@ -37,7 +40,9 @@ class BoundaryTest {
 
     @Test
     fun `판단 코드는 android 를 import 하지 않음`() {
-        val pure = listOf("home", "guide", "lock/LockRun.kt", "lock/HomeScreen.kt", "setup/SetupState.kt", "log/RunLog.kt")
+        val pure = listOf(
+            "home", "guide", "lock/LockRun.kt", "lock/TileRun.kt", "lock/HomeScreen.kt", "setup/SetupState.kt", "log/RunLog.kt",
+        )
         assertNoImport(pure.flatMap(::files), "android.", "androidx.")
     }
 
@@ -61,6 +66,7 @@ class BoundaryTest {
         assertEquals(emptyList<String>(), found)
     }
 
+    /** 예외는 타일 이름과 비교하려고 설명을 읽는 TilePanel 의 한 곳. */
     @Test
     fun `T6_2 화면 요소의 글자와 설명을 읽지 않음`() {
         val banned = Regex(
@@ -74,7 +80,7 @@ class BoundaryTest {
         }
         assertTrue(File(code, "lock/AlockService.kt") in readers)
         val found = readers.flatMap { file -> banned.findAll(file.readText()).map { "${file.name}: ${it.value}" } }
-        assertEquals(emptyList<String>(), found)
+        assertEquals(listOf("TilePanel.kt: contentDescription"), found)
     }
 
     /** 화면 끄기 순서가 받는 값에 글이 없으므로 `reason` 에도 요소 이름이 들어갈 수 없다. */
@@ -95,9 +101,45 @@ class BoundaryTest {
         assertEquals(listOf("Ended.reason"), others)
     }
 
-    /** 안내 화면은 lock 을 모르므로(위 시험) 바로 열면 화면 끄기가 돌지 않는다. */
+    /** 예외의 글이 로그에 남지 않는 것은 RunLogTest 의 T6_4 가 본다. */
+    @Test
+    fun `T7_7 타일 실행의 결과와 폰에 시키는 일에 글을 담을 칸이 없음`() {
+        val fields = TileResult::class.java.declaredClasses.flatMap { type ->
+            type.declaredFields.filter { !Modifier.isStatic(it.modifiers) }.map { it.name to it.type.name }
+        }
+        val safe = setOf("app.alock.lock.TileEnd", "boolean", "java.lang.Long")
+        assertTrue("covered" to "boolean" in fields)
+        assertEquals(listOf("error" to "java.lang.Exception"), fields.filter { (_, type) -> type !in safe })
+
+        val methods = listOf(TileScreen::class.java, LockTile::class.java).flatMap { it.declaredMethods.toList() }
+        val types = methods.flatMap { it.parameterTypes.toList() + it.returnType }.map { it.name }.toSet()
+        val allowed = setOf(
+            // 중단 함수의 자리. 실제 결과는 Boolean 이나 Unit
+            "kotlin.coroutines.Continuation", "java.lang.Object",
+            "boolean", "void", "kotlinx.coroutines.flow.StateFlow", "app.alock.lock.LockTile",
+        )
+        assertEquals(emptySet<String>(), types - allowed)
+    }
+
+    @Test
+    fun `T7_7 타일 이름은 TilePanel 안에서 비교에만 쓰고 로그에 넘기지 않음`() {
+        val panel = File(code, "lock/TilePanel.kt").readText()
+        val nameReader = "private fun tileLabel("
+        assertTrue(nameReader in panel)
+        assertEquals(listOf("TilePanel.kt"), appFiles.filter { "tileLabel" in it.readText() }.map { it.name })
+        val logged = Regex("\\.write\\((.*)\\)").findAll(panel).map { it.groupValues[1].substringAfter("newRunId(), ") }
+        val values = "\"result\" to \"failed\", \"reason\" to e.javaClass.simpleName"
+        assertEquals(listOf("\"tile_label\", $values", "\"tile_cover\", $values"), logged.toList())
+        // 위에서는 한 줄짜리만 잡힌다
+        assertEquals(2, Regex("\\.write\\w*\\(|\\bLog\\.").findAll(panel).count())
+    }
+
+    /** 안내 화면은 lock 을 모르고(위 시험) 화면 끄기는 LockActivity 만 시작하므로, 바로 열면 F2 와 F7 이 돌지 않는다. */
     @Test
     fun `T5_1 길게 누르기와 접근성 설정은 안내 화면을 바로 엶`() {
+        val starters = appFiles.filter { Regex("\\b(lockRun|tileRun)\\.run\\(") in it.readText() }
+        assertEquals(listOf("LockActivity.kt"), starters.map { it.name })
+
         fun values(file: String, tag: String, attribute: String): List<String> {
             val tags = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File("src/main", file))
                 .getElementsByTagName(tag)

@@ -77,7 +77,7 @@ private fun getprop(name: String): String {
 }
 
 /** 시스템이 서비스를 아직 연결하지 않았어도 설정에서 켜져 있으면 true. */
-private fun isAccessibilityOn(context: Context): Boolean =
+internal fun isAccessibilityOn(context: Context): Boolean =
     Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
         .orEmpty()
         .split(':')
